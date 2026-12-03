@@ -10,9 +10,9 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "gfd-patch.jpg",
-      "sizes": "any",
-      "type": "image/jpeg",
+      "src": "Gladstone%20Fire_EMS%20Embroidered%20Patch.png",
+      "sizes": "1278x1230",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
