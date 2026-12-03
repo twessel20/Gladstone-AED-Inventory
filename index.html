@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#123a5a"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#171717"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="AED Audit"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="report-pdf.css?v=104">
 <title>Gladstone AED Inventory</title>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -702,6 +702,37 @@ input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid #cbd
   #generatedReportSheet .packet-page{break-after:page!important;page-break-after:always!important}
   #generatedReportSheet .packet-aed-page{break-inside:avoid!important;page-break-inside:avoid!important}
 }
+
+/* v257: Gladstone department patch branding — screen UI only */
+@media screen {
+  body{background:#f7f6f2;color:#292929}
+  body>header{background:linear-gradient(135deg,#171717,#303030);border-bottom:4px solid #e8b83e}
+  body>header .k{color:#f2c957}
+  nav{background:#fff;border-bottom-color:#dfd5bf}
+  nav .tab{color:#292929;border-color:#e3ddd0}
+  nav .tab:hover{background:#fff8e4;border-color:#d5b66b}
+  nav .tab.on{background:#f9e7b0;color:#171717;border-color:#bd8b23;box-shadow:inset 0 -2px 0 #bd8b23}
+  main{--n:#292929;--b:#1946b8;--bg:#f7f6f2;--ink:#292929;--m:#625e55;--l:#e3ddd0}
+  main .primary:not(.deployment-action){background:#292929!important;color:#fff!important;border-color:#292929!important}
+  main .primary:not(.deployment-action):hover{background:#444!important}
+  main .filter.on{background:#292929;color:#fff;border-color:#292929}
+  main .group-banner{background:linear-gradient(135deg,#171717,#363636);border-left:4px solid #e8b83e}
+  main .card,main .item,main .stat{box-shadow:0 4px 14px #3025000c}
+  main .report-sheet,main #generatedReportSheet, .pdf-html-report-mount{--n:#123a5a;--b:#1f608e;--bg:#f4f7f9;--ink:#172838;--m:#687b8a;--l:#d9e3ea}
+  main .report-sheet{box-shadow:0 8px 24px #16324714}
+  main :is(button,a,input,select,textarea):focus-visible{outline:3px solid #c79730;outline-offset:2px}
+  main #dashQuickScan{background:#edf1ff;color:#1946b8;border-color:#b5c4ee}
+  main #dashQuickScan:hover{background:#dfe7ff;border-color:#8da4e6}
+  main .group-banner-pill.due{background:#edf1ff;color:#1946b8;border-color:#b5c4ee}
+  .auth-gate{background:linear-gradient(145deg,#171717,#303030)}
+  .auth-card{border-top:4px solid #e8b83e}
+  .auth-card h1{color:#292929}
+  .auth-card .primary{background:#292929!important;border-color:#292929!important;color:#fff!important}
+  .header-account-btn:focus-visible{outline-color:#e8b83e}
+  .header-account-menu button:hover{background:#fff8e4}
+  dialog:not(:has(.report-sheet)){--n:#292929;--b:#1946b8;--l:#e3ddd0;--ink:#292929;--m:#625e55}
+  dialog:not(:has(.report-sheet)) .primary{background:#292929;color:white;border-color:#292929}
+}
 </style>
 </head>
 <body><div id="authGate" class="auth-gate"><form id="loginForm" class="auth-card"><img src="Gladstone%20Fire_EMS%20Embroidered%20Patch.png" alt="Gladstone Fire EMS"><h1>AED Inventory Login</h1><p>Gladstone Fire / EMS</p><label>Username<input id="loginUsername" type="text" autocomplete="username" required></label><label>Password<input id="loginPassword" type="password" autocomplete="current-password" required></label><button id="loginButton" type="submit" class="primary">Sign In</button><div id="loginError" class="auth-error"></div></form></div>
@@ -1365,8 +1396,9 @@ function auditExportEntries(){
   const r=auditExportRange();
   return (db.audit||[]).filter(e=>{if(r.scope==='all')return true;const d=String(e.time||'').slice(0,10);return (!r.start||d>=r.start)&&(!r.end||d<=r.end)});
 }
-const APP_VERSION='v256';
+const APP_VERSION='v257';
 const APP_CHANGELOG=[
+  {version:'v257',date:'2026-12-03',category:'Branding / Interface Theme',summary:'Matched the interface to the new Gladstone Fire/EMS patch.',details:['Black and gold application headers, navigation and group banners.','Royal blue scanning accents and warm neutral backgrounds.','Preserved equipment status colors and report formatting.']},
   {version:'v256',date:'2026-12-03',category:'Branding / Department Patch',summary:'Updated the department patch across the AED app and report exports.',details:['Replaced old patch references and embedded report images with the new transparent PNG.','Removed the white header logo backing.','Updated the installed app manifest and offline asset cache.']},
   {version:'v255',date:'2026-09-30',category:'PDF / Footer Safe Area',summary:'Moved PDF timestamps and footer content farther inside the printable page to prevent clipping.',details:['Reserved additional bottom safe area in the shared PDF engine.','Moved generated page numbering farther from the physical page edge.','Added bottom padding to report footers and packet pages so generated timestamps remain fully visible.','Applied the same footer protection to AED Repository PDFs.']},
   {version:'v254',date:'2026-09-30',category:'PDF Sharing / Email',summary:'Added descriptive subject metadata to shared and emailed AED PDFs.',details:['PDF share metadata now includes a descriptive report title that mail and supported share targets can use as the email subject.','Quarterly, annual, individual AED, audit-log and version-history exports identify the report type and applicable period or AED in the subject.','Individual AED PDF filenames now include the AED location, serial number and inspection date for clearer attachments.','The share payload still sends the PDF as a true file attachment and does not inject body text, preserving the prior iOS Mail attachment fix.']},
