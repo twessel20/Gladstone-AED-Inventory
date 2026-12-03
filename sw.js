@@ -1,4 +1,4 @@
-const VERSION='gfd-aed-pwa-v256-patch';
+const VERSION='gfd-aed-pwa-v257-theme';
 const CORE_CACHE=VERSION+'-core';
 const RUNTIME_CACHE=VERSION+'-runtime';
 const CORE=['./','./index.html','./lifecycle.html','./version-history.json','./manifest.webmanifest','./Gladstone%20Fire_EMS%20Embroidered%20Patch.png','./pdf-engine-v2.js','./report-builder.js','./report-pdf.css','./scanner-tuning.js'];
