@@ -16,9 +16,9 @@ function shown(v){
 const field=(label,v)=>text(v)?label+': '+text(v):'';
 const dated=(label,v)=>text(v)?label+': '+shown(v):'';
 const details=(...parts)=>parts.filter(Boolean).join(' · ');
-function compile(a,audit=[]){
-  const rows=[];
-  const add=(date,kind,who,detail)=>rows.push({date:day(date),kind:text(kind),who:text(who),detail:text(detail)});
+function compileHistory(a,audit=[]){
+  const rows=[],closure=window.GFDAEDLifecycleClosure.terminal(a);
+  const add=(date,kind,who,detail,meta={})=>rows.push({date:day(date),kind:text(kind),who:text(who),detail:text(detail),...meta});
   for(const c of a.checks||[]){
     add(c.date,c.returnToService?.kind==='quarterly-recheck'?'Returned to service / Quarterly check':'Physical inspection',c.inspector,details(field('Result',c.auditResult),field('Status',c.status),dated('Status effective',c.statusDate),field('Ready indicator',c.ready),field('Physical condition',c.physical),field('Adult pads',c.adult),dated('Adult pads expire',c.adultExp),field('Pediatric pads',c.ped),dated('Pediatric pads expire',c.pedExp),field('Battery',c.battery),dated('Battery expires',c.batteryExp),field('Accessories',c.accessories),field('Notes',c.notes),field('Status notes',c.statusNotes),c.signature?'Inspector signature on file':''));
   }
@@ -29,7 +29,7 @@ function compile(a,audit=[]){
     }
   }
   for(const e of a.lifecycle||[]){
-    add(e.date||e.time,e.type||'Lifecycle event',e.by||e.who,details(e.notes||e.detail,field('From',details(e.fromLocation,e.fromDescriptor,e.fromGroup)),field('To',details(e.toLocation,e.toDescriptor,e.toGroup)),field('Swapped with',e.swapSerial),field('Repair facility',e.repairFacility),field('Disposition',e.disposition),field('Replacement serial',e.replacementSerial),field('Witness',e.witnessName),e.signature?'Documenter signature on file':'',e.witnessSignature?'Witness signature on file':'',e.photos?.length?e.photos.length+' photo(s) on file':''));
+    add(e.date||e.time,e.type||'Lifecycle event',e.by||e.who,details(e.notes||e.detail,field('From',details(e.fromLocation,e.fromDescriptor,e.fromGroup)),field('To',details(e.toLocation,e.toDescriptor,e.toGroup)),field('Swapped with',e.swapSerial),field('Repair facility',e.repairFacility),field('Disposition',e.disposition),field('Replacement serial',e.replacementSerial),field('Witness',e.witnessName),e.signature?'Documenter signature on file':'',e.witnessSignature?'Witness signature on file':'',e.photos?.length?e.photos.length+' photo(s) on file':''),{isTerminal:closure?.entry===e,recordedAt:e.time,explicitTerminal:window.GFDAEDLifecycleClosure.terminalType(e.type)});
   }
   if(a.endOfLifeDate&&!rows.some(r=>r.date===day(a.endOfLifeDate)&&/disposal|retired|end of life|destroyed|beyond repair/i.test(r.kind))){
     add(a.endOfLifeDate,'End of life / final disposition','',details(field('Disposition',a.endOfLifeDisposition),field('Replacement serial',a.replacementSerial)));
@@ -41,10 +41,22 @@ function compile(a,audit=[]){
     const labels={adult:'Adult pads',ped:'Pediatric pads',battery:'Battery'};
     const changes=(Array.isArray(e.componentChanges)?e.componentChanges:[]).filter(c=>Object.hasOwn(labels,c.key))
       .map(c=>labels[c.key]+' expiration: '+(c.before?shown(c.before)+' → ':'')+(c.after?shown(c.after):'Cleared'));
-    add(e.time||e.date,'Audit log: '+(e.type||'Activity'),e.who||e.by,details(e.detail||e.notes,...changes));
+    add(e.time||e.date,'Audit log: '+(e.type||'Activity'),e.who||e.by,details(e.detail||e.notes,...changes),{audit:true,recordedAt:e.time});
   }
-  return rows.sort((a,b)=>(a.date||'9999-12-31').localeCompare(b.date||'9999-12-31'));
+  rows.sort((a,b)=>(a.date||'9999-12-31').localeCompare(b.date||'9999-12-31'));
+  if(!closure)return {timeline:rows,review:[]};
+  const timeline=[],review=[],last=rows.find(r=>r.isTerminal);
+  for(const r of rows){
+    if(r.isTerminal)continue;
+    const sameDayLater=r.date===closure.date&&r.recordedAt&&closure.entry.time&&r.recordedAt>closure.entry.time;
+    if(r.explicitTerminal||r.date&&closure.date&&r.date>closure.date||sameDayLater)review.push(r);
+    else timeline.push(r);
+  }
+  if(last)timeline.push(last);
+  return {timeline,review};
 }
+function compile(a,audit=[]){return compileHistory(a,audit).timeline}
+
 function wrapRows(rows){
   const items=[];
   for(const r of rows){
@@ -66,13 +78,13 @@ function wrapRows(rows){
 }
 const kv=(k,v)=>'<div class="kv"><b>'+esc(k)+'</b><div>'+esc(v||'Not documented')+'</div></div>';
 function build(a,audit=[],certification=''){
-  const rows=compile(a,audit),dates=rows.map(x=>x.date).filter(Boolean),generated=new Date().toLocaleString();
+  const history=compileHistory(a,audit),rows=history.timeline,dates=rows.map(x=>x.date).filter(Boolean),generated=new Date().toLocaleString();
   const header=()=>'<div class="report-header packet-header"><img src="Gladstone%20Fire_EMS%20Embroidered%20Patch.png" alt="Gladstone Fire EMS"><div class="report-title"><h1>Lifetime AED Report</h1><p><b>'+esc(a.location||'Unassigned')+(a.descriptor?' · '+esc(a.descriptor):'')+'</b> · Serial '+esc(a.serial||'Not documented')+'</p></div></div>';
   const footer='<div class="report-foot packet-footer">Generated '+esc(generated)+'</div>';
-  const summary='<section class="packet-page">'+header()+'<div class="report-grid"><div class="report-box"><h3>Unit and recorded history</h3>'+kv('Group',a.group)+kv('Current status',a.status)+kv('First recorded activity',shown(dates[0]))+kv('Most recent recorded activity',shown(dates.at(-1)))+kv('End-of-life date',shown(a.endOfLifeDate))+kv('Final disposition',a.endOfLifeDisposition)+kv('Replacement serial',a.replacementSerial)+'</div><div class="report-box"><h3>Current component expirations</h3>'+kv('Adult pads',shown(a.adult))+kv('Pediatric pads',a.pedConfig==='N/A'?'Not equipped':shown(a.ped))+kv('Battery',shown(a.battery))+'</div></div><div class="report-box"><h3>About the dates in this report</h3><p>This report includes all available recorded history for this serial number, without a date filter. The first record is not necessarily the date the unit entered service. Historical component dates are shown only where recorded. Entries without a date appear at the end. Audit log rows document changes and can refer to events also shown in the timeline.</p></div>'+footer+'</section>';
-  const pageMarkup=wrapRows(rows).map((page,i)=>'<section class="packet-page">'+header()+'<div class="report-box"><h3>Lifetime timeline'+(i?' (continued)':'')+'</h3><table class="summary-table" style="table-layout:fixed"><thead><tr><th style="width:13%">Date</th><th style="width:23%">Event</th><th style="width:49%">Documented details</th><th style="width:15%">Documented by</th></tr></thead><tbody>'+(page.length?page.map(r=>'<tr><td>'+esc(shown(r.date))+'</td><td style="overflow-wrap:anywhere">'+esc(r.kind)+'</td><td style="overflow-wrap:anywhere">'+esc(r.detail||'—')+'</td><td style="overflow-wrap:anywhere">'+esc(r.who||'—')+'</td></tr>').join(''):'<tr><td colspan="4">No dated or undated activity records are available for this AED.</td></tr>')+'</tbody></table></div>'+footer+'</section>').join('');
+  const summary='<section class="packet-page">'+header()+'<div class="report-grid"><div class="report-box"><h3>Unit and recorded history</h3>'+kv('Group',a.group)+kv('Current status',a.status)+kv('First recorded activity',shown(dates[0]))+kv('Most recent recorded activity',shown(dates.at(-1)))+kv('End-of-life date',shown(a.endOfLifeDate))+kv('Final disposition',a.endOfLifeDisposition)+kv('Replacement serial',a.replacementSerial)+'</div><div class="report-box"><h3>Current component expirations</h3>'+kv('Adult pads',shown(a.adult))+kv('Pediatric pads',a.pedConfig==='N/A'?'Not equipped':shown(a.ped))+kv('Battery',shown(a.battery))+'</div></div><div class="report-box"><h3>About the dates in this report</h3><p>This report includes all available recorded history for this serial number, without a date filter. The first record is not necessarily the date the unit entered service. Historical component dates are shown only where recorded. Undated entries appear after dated entries but before the final closure. Audit log rows document changes and can refer to events also shown in the timeline. Any records after closure are shown separately, not as new lifecycle events.</p></div>'+footer+'</section>';
+  const renderPages=(records,heading)=>wrapRows(records).map((page,i)=>'<section class="packet-page">'+header()+'<div class="report-box"><h3>'+esc(heading)+(i?' (continued)':'')+'</h3><table class="summary-table" style="table-layout:fixed"><thead><tr><th style="width:13%">Date</th><th style="width:23%">Event</th><th style="width:49%">Documented details</th><th style="width:15%">Documented by</th></tr></thead><tbody>'+(page.length?page.map(r=>'<tr><td>'+esc(shown(r.date))+'</td><td style="overflow-wrap:anywhere">'+esc(r.kind)+'</td><td style="overflow-wrap:anywhere">'+esc(r.detail||'—')+'</td><td style="overflow-wrap:anywhere">'+esc(r.who||'—')+'</td></tr>').join(''):'<tr><td colspan="4">No dated or undated activity records are available for this AED.</td></tr>')+'</tbody></table></div>'+footer+'</section>').join('');
   const cert=certification?'<section class="packet-page">'+header()+'<div class="report-box"><h3>Report certification</h3>'+certification+'</div>'+footer+'</section>':'';
-  return '<div class="report-sheet packet-report lifetime-aed-report">'+summary+pageMarkup+cert+'</div>';
+  return '<div class="report-sheet packet-report lifetime-aed-report">'+summary+(history.review.length?renderPages(history.review,'Supplemental records after closure (not lifecycle events)'):'')+renderPages(rows,'Lifetime timeline')+cert+'</div>';
 }
-window.GFDAEDLifetimeReport={compile,build,wrapRows};
+window.GFDAEDLifetimeReport={compile,compileHistory,build,wrapRows};
 })();

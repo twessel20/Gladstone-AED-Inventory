@@ -306,7 +306,7 @@ function annualCoverPage(title,subtitle,scope,year,count,generated){
     '<div class="packet-cover-hero"><img class="packet-cover-logo" src="Gladstone%20Fire_EMS%20Embroidered%20Patch.png" alt="Gladstone Fire EMS"><div class="packet-kicker">GLADSTONE FIRE / EMS</div><h1>'+safe(title)+'</h1><p class="packet-cover-subtitle">'+safe(subtitle)+'</p><p class="packet-cover-range">'+safe(annualDateRange(year))+'</p></div>'+
     '<div class="packet-cover-body"><p class="packet-cover-description">Annual program report summarizing AED readiness, quarterly inspection completion, component expirations, deployments, status changes and documented return-to-service activity across the full calendar year.</p>'+
     '<div class="report-grid packet-cover-grid"><div class="report-box"><h3>Report Information</h3><div class="kv"><b>Scope</b><div>'+safe(scope)+'</div></div><div class="kv"><b>Reporting Period</b><div>'+year+'</div></div><div class="kv"><b>Date Range</b><div>'+safe(annualDateRange(year))+'</div></div><div class="kv"><b>AEDs Included</b><div>'+count+'</div></div></div>'+
-    '<div class="report-box"><h3>Packet Structure</h3><div class="kv"><b>Page 2</b><div>Executive Summary & Annual Health</div></div><div class="kv"><b>Following Pages</b><div>Quarterly performance and AED detail</div></div><div class="kv"><b>Final Report Page</b><div>Certification & Attestation</div></div></div></div></div>'+
+    '<div class="report-box"><h3>Packet Structure</h3><div class="kv"><b>Page 2</b><div>Executive Summary & Annual Health</div></div><div class="kv"><b>Following Pages</b><div>Quarterly performance, AED detail, and lifecycle disposition</div></div><div class="kv"><b>Final Report Page</b><div>Certification & Attestation</div></div></div></div></div>'+
     packetFooterHTML(generated)+'</section>'
 }
 function annualExecutiveSummaryPage(units,year,title,scope,generated,legacyAttested){
@@ -385,6 +385,85 @@ function annualReportSection(a,year){
     '<div class="report-box"><h3>Status / Return-to-Service History</h3><table class="summary-table"><thead><tr><th>Date</th><th>Event</th><th>Details</th></tr></thead><tbody>'+statusRows+'</tbody></table></div>'+
   '</section>'
 }
+function annualLifecycleRows(units,audit,year,asOf){
+  const start=String(year)+'-01-01', yearEnd=reportCheckCutoff(year);
+  const cutoff=asOf<yearEnd?asOf:yearEnd, useCurrent=asOf>=start&&asOf<=yearEnd;
+  if(cutoff<start)return [];
+  const out=[];
+  for(const a of units){
+    const events=[];
+    const add=(when,stage,label,extra={})=>{const date=normalizedCheckDate(when);if(date&&date<=cutoff)events.push({date,stage,label,...extra})};
+    // Status and check records recover holds from before the dedicated lifecycle workflow.
+    for(const e of audit||[]){
+      if(String(e.id)!==String(a.id))continue;
+      const type=String(e.type||'');
+      if(/^AED Status Change$/i.test(type)){
+        const m=String(e.detail||'').match(/\bto (In Service|Out of Service(?: - [A-Za-z]+)?|Removed \/ Retired(?: - [A-Za-z ]+)?)/i);
+        if(m)add(e.eventDate||e.time,/^In Service$/i.test(m[1])?'service':/^Out of Service/i.test(m[1])?'hold':'retired',m[1],{source:0});
+      }
+      if(/^AED Returned to Service$/i.test(type))add(e.eventDate||e.time,'service','Returned to service',{source:1});
+    }
+    for(const c of a.checks||[]){
+      const v=String(c.status||'');
+      if(/^Out of Service/i.test(v))add(c.statusDate||c.date,'hold',v,{source:1});
+      else if(/^(Removed|Retired)/i.test(v))add(c.statusDate||c.date,'retired','Retired / end of life',{source:1});
+      else if(/^In Service$/i.test(v))add(c.statusDate||c.date,'service',c.returnToService?'Returned to service':'In service at inspection',{source:1});
+    }
+    for(const d of a.deps||[]){
+      if(d.shock)add(d.date,'hold','Shock deployment hold',{source:0});
+      if(d.rts&&d.rtsDate)add(d.rtsDate,'service','Returned to service',{source:1});
+    }
+    for(const e of a.lifecycle||[]){
+      const type=String(e.type||'Lifecycle event');
+      const stage=/^(Final Disposal|Destroyed)$/i.test(type)?'disposed':/retired|end of life|beyond repair/i.test(type)?'retired':/returned to service|repair complete/i.test(type)?'service':/out of service|sent for repair/i.test(type)?'hold':'activity';
+      add(e.date||e.time,stage,type,{source:2,explicit:true,facility:e.repairFacility,replacement:e.replacementSerial,disposition:e.disposition,
+        destructionPending:stage==='retired'&&/awaiting destruction|pending destruction|to be destroyed|scheduled for destruction|waiting to destroy|waiting for destruction/i.test(String(e.notes||''))});
+    }
+    if(a.endOfLifeDate&&!events.some(e=>e.stage==='retired'||e.stage==='disposed'))add(a.endOfLifeDate,'retired','Retired / end of life',{source:0,replacement:a.replacementSerial});
+    const sorted=events.sort((x,y)=>x.date.localeCompare(y.date)||(x.source||0)-(y.source||0));
+    const actualDisposal=sorted.find(e=>e.stage==='disposed');
+    const terminal=sorted.findLast(e=>e.stage==='retired');
+    const last=actualDisposal||terminal||sorted.findLast(e=>e.stage==='hold'||e.stage==='service');
+    const currentStatus=useCurrent?String(a.status||''):'';
+    const currentRetired=/^(Removed|Retired)/i.test(currentStatus),currentHold=/^Out of Service/i.test(currentStatus);
+    // A retired asset is not disposed of until a dated destruction/disposal event exists.
+    let status='',rank=9,date='',info='';
+    if(actualDisposal&&actualDisposal.date>=start){
+      status=actualDisposal.label==='Destroyed'?'Destroyed':'Final disposal recorded';rank=1;date=actualDisposal.date;
+      info=[actualDisposal.label,actualDisposal.disposition,actualDisposal.replacement?'Replacement: '+actualDisposal.replacement:''].filter(Boolean).join(' · ');
+    }else if(!actualDisposal&&(terminal||currentRetired)){
+      status=terminal?.destructionPending?'Awaiting destruction':'Retired / awaiting final disposition';rank=0;date=terminal?.date||'';
+      info=['No completed destruction or final disposal recorded by cutoff.',terminal?.replacement||a.replacementSerial&&useCurrent?'Replacement: '+(terminal?.replacement||a.replacementSerial):''].filter(Boolean).join(' ');
+    }else if(!actualDisposal&&(currentHold||(!currentStatus&&last?.stage==='hold'))){
+      const hold=sorted.findLast(e=>e.stage==='hold');
+      status='Out of service';rank=2;date=hold?.date||'';
+      info=[hold?.label||currentStatus,hold?.facility?'Repair facility: '+hold.facility:''].filter(Boolean).join(' · ');
+    }else if(!actualDisposal){
+      const relevant=sorted.filter(e=>e.date>=start&&(e.explicit||e.stage==='hold'||(e.stage==='service'&&e.label!=='In service at inspection')));
+      const latest=relevant.at(-1);
+      if(latest){
+        status=last?.stage==='service'?'In service at last record':'Lifecycle activity recorded';
+        rank=3;date=latest.date;
+        const labels=[...new Set(relevant.map(e=>e.label))];
+        info=labels.join(' · ');
+      }
+    }
+    if(status)out.push({location:a.location||'Unassigned',descriptor:a.descriptor,serial:a.serial,group:a.group,status,rank,date,info});
+  }
+  return out.sort((x,y)=>x.rank-y.rank||x.location.localeCompare(y.location)||String(x.serial||'').localeCompare(String(y.serial||'')));
+}
+function annualLifecyclePages(year,generated){
+  const asOf=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const cutoff=asOf<reportCheckCutoff(year)?asOf:reportCheckCutoff(year);
+  const rows=annualLifecycleRows(allAeds(),db.audit||[],year,asOf);
+  const pending=rows.filter(r=>r.rank===0).length, disposed=rows.filter(r=>r.rank===1).length, holds=rows.filter(r=>r.rank===2).length;
+  const pages=[];for(let i=0;i<rows.length;i+=8)pages.push(rows.slice(i,i+8));if(!pages.length)pages.push([]);
+  return pages.map((page,i)=>'<section class="packet-page annual-lifecycle-page"><div class="report-header packet-header"><img src="Gladstone%20Fire_EMS%20Embroidered%20Patch.png" alt="Gladstone Fire EMS"><div class="report-title"><div class="packet-header-kicker">GLADSTONE FIRE / EMS · AED REPORT</div><h1>AED Lifecycle &amp; Final Disposition</h1><p><b>Annual reporting year:</b> '+safe(year)+' · <b>Records through:</b> '+safe(dateFmt(cutoff))+'</p>'+(i?'<p class="packet-page-id">CONTINUED</p>':'')+'</div></div>'+
+  (i?'':'<div class="report-box"><div class="report-grid"><div class="kv"><b>Awaiting final disposition</b><div>'+pending+'</div></div><div class="kv"><b>Destruction or disposal recorded</b><div>'+disposed+'</div></div><div class="kv"><b>Out of service at cutoff</b><div>'+holds+'</div></div></div><p class="muted">Includes retired units outside the active inventory. Retirement alone does not confirm destruction. For full event history, see the unit’s Lifetime AED Report.</p></div>')+
+  '<table class="summary-table" style="table-layout:fixed"><thead><tr><th style="width:27%">AED / serial</th><th style="width:26%">Disposition or status</th><th style="width:15%">Recorded date</th><th style="width:32%">Record / next step</th></tr></thead><tbody>'+
+  (page.length?page.map(r=>'<tr><td style="overflow-wrap:anywhere"><b>'+safe(r.location)+'</b>'+(r.descriptor?'<br>'+safe(r.descriptor):'')+'<br>'+safe(r.serial||'Serial not recorded')+(r.group?'<br>'+safe(r.group):'')+'</td><td><b>'+safe(r.status)+'</b></td><td>'+(r.date?safe(dateFmt(r.date)):'Not documented')+'</td><td style="overflow-wrap:anywhere">'+safe(r.info||'—')+'</td></tr>').join(''):'<tr><td colspan="4">No lifecycle or disposition entries match this reporting period.</td></tr>')+
+  '</tbody></table>'+packetFooterHTML(generated)+'</section>').join('');
+}
 function buildAnnualPacketMarkup(year,sig,includeLegacyAttestation=false){
   const legacyAttested=year===2026&&includeLegacyAttestation===true;
   const units=tracked().slice().sort((a,b)=>canonicalGroup(a).localeCompare(canonicalGroup(b))||String(a.location||'').localeCompare(String(b.location||''))||String(a.descriptor||'').localeCompare(String(b.descriptor||''))||String(a.serial||'').localeCompare(String(b.serial||'')));
@@ -395,7 +474,7 @@ function buildAnnualPacketMarkup(year,sig,includeLegacyAttestation=false){
   const details=grouped.map(bucket=>'<section class="packet-group-source" data-group="'+safe(bucket.group)+'"><div class="packet-group-page-header"><div class="report-header packet-header"><img src="Gladstone%20Fire_EMS%20Embroidered%20Patch.png" alt="Gladstone Fire EMS"><div class="report-title"><div class="packet-header-kicker">GLADSTONE FIRE / EMS · AED REPORT</div><h1>'+safe(title)+'</h1><p><b>Scope:</b> '+safe(scope)+' · <b>Period:</b> '+year+' · '+safe(annualDateRange(year))+'</p><p class="packet-page-id">AED DETAIL · Group: '+safe(bucket.group)+'</p></div></div></div><div class="packet-group-banner"><span>GROUP</span><b>'+safe(bucket.group)+'</b></div><div class="packet-group-entries">'+bucket.items.map(a=>'<div class="packet-aed-entry" data-aed-id="'+safe(a.id)+'">'+annualReportSection(a,year)+'</div>').join('')+'</div><div class="packet-group-page-footer">'+packetFooterHTML(generated)+'</div></section>').join('');
   const implementationAttestation=legacyAttested?'<div class="report-box annual-implementation-attestation"><h3>2026 Pre-App Readiness Attestation</h3><p>I attest that during the portion of calendar year 2026 before the Gladstone Fire/EMS AED app went into use, all AEDs in the program were functional, installed pads and batteries were within their expiration dates, and no AED deployments occurred. Checks during that period were documented in Excel. Those records are not reproduced in this report.</p></div>':'';
   const cert='<section class="packet-page packet-cert-page"><div class="report-header packet-header"><img src="Gladstone%20Fire_EMS%20Embroidered%20Patch.png" alt="Gladstone Fire EMS"><div class="report-title"><div class="packet-header-kicker">GLADSTONE FIRE / EMS · AED REPORT</div><h1>'+safe(title)+'</h1><p><b>Scope:</b> '+safe(scope)+' · <b>Period:</b> '+year+' · '+safe(annualDateRange(year))+'</p><p class="packet-page-id">CERTIFICATION & ATTESTATION · '+year+'</p></div></div><div class="packet-cert-body">'+implementationAttestation+(typeof certificationAttestationHTML==='function'?certificationAttestationHTML():'')+(typeof overallSignatureHTML==='function'?overallSignatureHTML(sig):'')+'<p class="packet-cert-note">This certification page marks the end of the certified annual report packet.</p></div>'+packetFooterHTML(generated)+'</section>';
-  return '<div class="report-sheet packet-report unified-report-format annual-report-format" id="generatedReportSheet">'+cover+exec+details+cert+'</div>';
+  return '<div class="report-sheet packet-report unified-report-format annual-report-format" id="generatedReportSheet">'+cover+exec+details+annualLifecyclePages(year,generated)+cert+'</div>';
 }
 window.GFDAEDReportBuilder=Object.assign(window.GFDAEDReportBuilder||{},{buildQuarterlyPacketMarkup,buildAnnualPacketMarkup});
 
