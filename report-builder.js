@@ -456,6 +456,12 @@ function annualLifecycleNextStep(r){
   const line=(label,value)=>value?'<div style="white-space:normal;overflow-wrap:anywhere;line-height:1.35;margin:0 0 3px"><b>'+safe(label)+':</b> '+safe(value)+'</div>':'';
   return line('Recorded by',r.recordedBy)+line('Next step',r.nextStep)+line('Details',r.info)+line('Replacement',r.replacement)||'—';
 }
+function annualLifecycleCountSummary(pending,disposed,holds){
+  const cells=[['Awaiting final disposition',pending],['Destruction / disposal recorded',disposed],['Out of service',holds]];
+  return '<table class="annual-lifecycle-counts" aria-label="Lifecycle totals" style="width:100%;table-layout:fixed;border-collapse:collapse"><thead><tr>'+
+    cells.map(([label])=>'<th scope="col" style="width:33.33%;box-sizing:border-box;text-align:center;vertical-align:middle;background:#eaf0f4;color:#183a55;white-space:normal">'+safe(label)+'</th>').join('')+
+    '</tr></thead><tbody><tr>'+cells.map(([,count])=>'<td style="text-align:center;vertical-align:middle;background:#f7f9fb;color:#183a55"><strong style="display:block;font-size:20px;line-height:1.35">'+safe(String(count))+'</strong></td>').join('')+'</tr></tbody></table>';
+}
 function annualLifecyclePages(year,generated){
   const asOf=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const cutoff=asOf<reportCheckCutoff(year)?asOf:reportCheckCutoff(year);
@@ -463,7 +469,7 @@ function annualLifecyclePages(year,generated){
   const pending=rows.filter(r=>r.rank===0).length, disposed=rows.filter(r=>r.rank===1).length, holds=rows.filter(r=>r.rank===2).length;
   const pages=[];for(let i=0;i<rows.length;i+=6)pages.push(rows.slice(i,i+6));if(!pages.length)pages.push([]);
   return pages.map((page,i)=>'<section class="packet-page annual-lifecycle-page"><div class="report-header packet-header"><img src="Gladstone%20Fire_EMS%20Embroidered%20Patch.png" alt="Gladstone Fire EMS"><div class="report-title"><div class="packet-header-kicker">GLADSTONE FIRE / EMS · AED REPORT</div><h1>AED Lifecycle &amp; Final Disposition</h1><p><b>Annual reporting year:</b> '+safe(year)+' · <b>Records through:</b> '+safe(dateFmt(cutoff))+'</p>'+(i?'<p class="packet-page-id">CONTINUED</p>':'')+'</div></div>'+
-  (i?'':'<div class="report-box"><div class="report-grid"><div class="kv"><b>Awaiting final disposition</b><div>'+pending+'</div></div><div class="kv"><b>Destruction or disposal recorded</b><div>'+disposed+'</div></div><div class="kv"><b>Out of service at cutoff</b><div>'+holds+'</div></div></div><p class="muted">Includes retired units outside the active inventory. Retirement alone does not confirm destruction. For full event history, see the unit’s Lifetime AED Report.</p></div>')+
+  (i?'':'<div class="report-box">'+annualLifecycleCountSummary(pending,disposed,holds)+'<p class="muted">Includes retired units outside the active inventory. Retirement alone does not confirm destruction. For full event history, see the unit’s Lifetime AED Report.</p></div>')+
   '<table class="summary-table" style="table-layout:fixed"><thead><tr><th style="width:23%">AED / serial</th><th style="width:24%">Disposition or status</th><th style="width:14%">Recorded date</th><th style="width:39%">Record / next step</th></tr></thead><tbody>'+
   (page.length?page.map(r=>'<tr><td style="overflow-wrap:anywhere"><b>'+safe(r.location)+'</b>'+(r.descriptor?'<br>'+safe(r.descriptor):'')+'<br>'+safe(r.serial||'Serial not recorded')+(r.group?'<br>'+safe(r.group):'')+'</td><td><b>'+safe(r.status)+'</b></td><td>'+(r.date?safe(dateFmt(r.date)):'Not documented')+'</td><td style="white-space:normal;overflow-wrap:anywhere;overflow:visible;vertical-align:top">'+annualLifecycleNextStep(r)+'</td></tr>').join(''):'<tr><td colspan="4">No lifecycle or disposition entries match this reporting period.</td></tr>')+
   '</tbody></table>'+packetFooterHTML(generated)+'</section>').join('');
