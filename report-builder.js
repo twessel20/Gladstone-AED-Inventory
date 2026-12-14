@@ -416,7 +416,7 @@ function annualLifecycleRows(units,audit,year,asOf){
     for(const e of a.lifecycle||[]){
       const type=String(e.type||'Lifecycle event');
       const stage=/^(Final Disposal|Destroyed)$/i.test(type)?'disposed':/retired|end of life|beyond repair/i.test(type)?'retired':/returned to service|repair complete/i.test(type)?'service':/out of service|sent for repair/i.test(type)?'hold':'activity';
-      add(e.date||e.time,stage,type,{source:2,explicit:true,facility:e.repairFacility,replacement:e.replacementSerial,disposition:e.disposition,
+      add(e.date||e.time,stage,type,{source:2,explicit:true,facility:e.repairFacility,replacement:e.replacementSerial,disposition:e.disposition,recordedBy:e.by||e.who,
         destructionPending:stage==='retired'&&/awaiting destruction|pending destruction|to be destroyed|scheduled for destruction|waiting to destroy|waiting for destruction/i.test(String(e.notes||''))});
     }
     if(a.endOfLifeDate&&!events.some(e=>e.stage==='retired'||e.stage==='disposed'))add(a.endOfLifeDate,'retired','Retired / end of life',{source:0,replacement:a.replacementSerial});
@@ -427,41 +427,45 @@ function annualLifecycleRows(units,audit,year,asOf){
     const currentStatus=useCurrent?String(a.status||''):'';
     const currentRetired=/^(Removed|Retired)/i.test(currentStatus),currentHold=/^Out of Service/i.test(currentStatus);
     // A retired asset is not disposed of until a dated destruction/disposal event exists.
-    let status='',rank=9,date='',info='';
+    let status='',rank=9,date='',info='',recordedBy='',nextStep='',replacement='';
     if(actualDisposal&&actualDisposal.date>=start){
       status=actualDisposal.label==='Destroyed'?'Destroyed':'Final disposal recorded';rank=1;date=actualDisposal.date;
-      info=[actualDisposal.label,actualDisposal.disposition,actualDisposal.replacement?'Replacement: '+actualDisposal.replacement:''].filter(Boolean).join(' · ');
+      info=actualDisposal.disposition&&actualDisposal.disposition!==actualDisposal.label?actualDisposal.disposition:'';recordedBy=actualDisposal.recordedBy;replacement=actualDisposal.replacement;
     }else if(!actualDisposal&&(terminal||currentRetired)){
       status=terminal?.destructionPending?'Awaiting destruction':'Retired / awaiting final disposition';rank=0;date=terminal?.date||'';
-      info=['No completed destruction or final disposal recorded by cutoff.',terminal?.replacement||a.replacementSerial&&useCurrent?'Replacement: '+(terminal?.replacement||a.replacementSerial):''].filter(Boolean).join(' ');
+      recordedBy=terminal?.recordedBy;nextStep=terminal?.destructionPending?'Document destruction.':'Record final disposition.';replacement=terminal?.replacement||(useCurrent?a.replacementSerial:'');
     }else if(!actualDisposal&&(currentHold||(!currentStatus&&last?.stage==='hold'))){
       const hold=sorted.findLast(e=>e.stage==='hold');
       status='Out of service';rank=2;date=hold?.date||'';
-      info=[hold?.label||currentStatus,hold?.facility?'Repair facility: '+hold.facility:''].filter(Boolean).join(' · ');
+      info=[hold?.label||currentStatus,hold?.facility?'Repair facility: '+hold.facility:''].filter(Boolean).join(' · ');recordedBy=hold?.recordedBy;
     }else if(!actualDisposal){
       const relevant=sorted.filter(e=>e.date>=start&&(e.explicit||e.stage==='hold'||(e.stage==='service'&&e.label!=='In service at inspection')));
       const latest=relevant.at(-1);
       if(latest){
         status=last?.stage==='service'?'In service at last record':'Lifecycle activity recorded';
-        rank=3;date=latest.date;
+        rank=3;date=latest.date;recordedBy=latest.recordedBy;
         const labels=[...new Set(relevant.map(e=>e.label))];
         info=labels.join(' · ');
       }
     }
-    if(status)out.push({location:a.location||'Unassigned',descriptor:a.descriptor,serial:a.serial,group:a.group,status,rank,date,info});
+    if(status)out.push({location:a.location||'Unassigned',descriptor:a.descriptor,serial:a.serial,group:a.group,status,rank,date,info,recordedBy,nextStep,replacement});
   }
   return out.sort((x,y)=>x.rank-y.rank||x.location.localeCompare(y.location)||String(x.serial||'').localeCompare(String(y.serial||'')));
+}
+function annualLifecycleNextStep(r){
+  const line=(label,value)=>value?'<div style="white-space:normal;overflow-wrap:anywhere;line-height:1.35;margin:0 0 3px"><b>'+safe(label)+':</b> '+safe(value)+'</div>':'';
+  return line('Recorded by',r.recordedBy)+line('Next step',r.nextStep)+line('Details',r.info)+line('Replacement',r.replacement)||'—';
 }
 function annualLifecyclePages(year,generated){
   const asOf=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const cutoff=asOf<reportCheckCutoff(year)?asOf:reportCheckCutoff(year);
   const rows=annualLifecycleRows(allAeds(),db.audit||[],year,asOf);
   const pending=rows.filter(r=>r.rank===0).length, disposed=rows.filter(r=>r.rank===1).length, holds=rows.filter(r=>r.rank===2).length;
-  const pages=[];for(let i=0;i<rows.length;i+=8)pages.push(rows.slice(i,i+8));if(!pages.length)pages.push([]);
+  const pages=[];for(let i=0;i<rows.length;i+=6)pages.push(rows.slice(i,i+6));if(!pages.length)pages.push([]);
   return pages.map((page,i)=>'<section class="packet-page annual-lifecycle-page"><div class="report-header packet-header"><img src="Gladstone%20Fire_EMS%20Embroidered%20Patch.png" alt="Gladstone Fire EMS"><div class="report-title"><div class="packet-header-kicker">GLADSTONE FIRE / EMS · AED REPORT</div><h1>AED Lifecycle &amp; Final Disposition</h1><p><b>Annual reporting year:</b> '+safe(year)+' · <b>Records through:</b> '+safe(dateFmt(cutoff))+'</p>'+(i?'<p class="packet-page-id">CONTINUED</p>':'')+'</div></div>'+
   (i?'':'<div class="report-box"><div class="report-grid"><div class="kv"><b>Awaiting final disposition</b><div>'+pending+'</div></div><div class="kv"><b>Destruction or disposal recorded</b><div>'+disposed+'</div></div><div class="kv"><b>Out of service at cutoff</b><div>'+holds+'</div></div></div><p class="muted">Includes retired units outside the active inventory. Retirement alone does not confirm destruction. For full event history, see the unit’s Lifetime AED Report.</p></div>')+
-  '<table class="summary-table" style="table-layout:fixed"><thead><tr><th style="width:27%">AED / serial</th><th style="width:26%">Disposition or status</th><th style="width:15%">Recorded date</th><th style="width:32%">Record / next step</th></tr></thead><tbody>'+
-  (page.length?page.map(r=>'<tr><td style="overflow-wrap:anywhere"><b>'+safe(r.location)+'</b>'+(r.descriptor?'<br>'+safe(r.descriptor):'')+'<br>'+safe(r.serial||'Serial not recorded')+(r.group?'<br>'+safe(r.group):'')+'</td><td><b>'+safe(r.status)+'</b></td><td>'+(r.date?safe(dateFmt(r.date)):'Not documented')+'</td><td style="overflow-wrap:anywhere">'+safe(r.info||'—')+'</td></tr>').join(''):'<tr><td colspan="4">No lifecycle or disposition entries match this reporting period.</td></tr>')+
+  '<table class="summary-table" style="table-layout:fixed"><thead><tr><th style="width:23%">AED / serial</th><th style="width:24%">Disposition or status</th><th style="width:14%">Recorded date</th><th style="width:39%">Record / next step</th></tr></thead><tbody>'+
+  (page.length?page.map(r=>'<tr><td style="overflow-wrap:anywhere"><b>'+safe(r.location)+'</b>'+(r.descriptor?'<br>'+safe(r.descriptor):'')+'<br>'+safe(r.serial||'Serial not recorded')+(r.group?'<br>'+safe(r.group):'')+'</td><td><b>'+safe(r.status)+'</b></td><td>'+(r.date?safe(dateFmt(r.date)):'Not documented')+'</td><td style="white-space:normal;overflow-wrap:anywhere;overflow:visible;vertical-align:top">'+annualLifecycleNextStep(r)+'</td></tr>').join(''):'<tr><td colspan="4">No lifecycle or disposition entries match this reporting period.</td></tr>')+
   '</tbody></table>'+packetFooterHTML(generated)+'</section>').join('');
 }
 function buildAnnualPacketMarkup(year,sig,includeLegacyAttestation=false){
