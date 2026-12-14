@@ -317,7 +317,7 @@ function annualExecutiveSummaryPage(units,year,title,scope,generated,legacyAttes
     return '<div class="kv"><b>Q'+qtr+'</b><div>'+completed+' / '+units.length+' complete'+(issues?' · '+issues+' with issues':'')+'</div></div>'
   }).join('');
   const implementationNotice=year===2026
-    ?'<div class="report-box annual-partial-data-note"><h3>2026 Pre-App Period</h3><p>Pre-app AED checks were documented in Excel and are not reproduced in this report.'+(legacyAttested?' See the signed attestation on the certification page.':'')+'</p></div>'
+    ?'<div class="report-box annual-partial-data-note"><h3>2026 Pre-App Period</h3><p>Before the app went into use in 2026, Gladstone Fire/EMS tracked AED checks across the city in a single rolling Excel spreadsheet. The department moved to the app to standardize inspections, keep a dated history for each AED, and track pad and battery expirations and follow-up actions in one place. The Excel records are not reproduced in this report.'+(legacyAttested?' See the signed attestation on the certification page.':'')+'</p></div>'
     :'';
   const pageTwo='<section class="packet-page packet-executive-page annual-executive-summary-page">'+
     '<div class="report-header packet-header"><img src="Gladstone%20Fire_EMS%20Embroidered%20Patch.png" alt="Gladstone Fire EMS"><div class="report-title"><div class="packet-header-kicker">GLADSTONE FIRE / EMS · AED REPORT</div><h1>'+safe(title)+'</h1><p><b>Scope:</b> '+safe(scope)+' · <b>Period:</b> '+year+' · '+safe(annualDateRange(year))+'</p><p class="packet-page-id">Executive Summary & Annual Health</p></div></div>'+
