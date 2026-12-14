@@ -1,9 +1,23 @@
 (()=>{
 'use strict';
-const choices={advised:'Shock advised',notAdvised:'No shock advised',notAnalyzed:'Not analyzed',unknown:'Analysis outcome not documented'};
+const choices={advised:'Shock advised',notAdvised:'No shock advised',analyzedUnknown:'Analyzed, advice unknown',notAnalyzed:'Not analyzed',unknown:'Analysis outcome not documented'};
 function normalize(value){return Object.hasOwn(choices,value)?value:'unknown'}
-function needsExport(d){return d.shock===true||['advised','notAdvised'].includes(normalize(d.analysisOutcome))}
+function needsExport(d){return d.shock===true||['advised','notAdvised','analyzedUnknown'].includes(normalize(d.analysisOutcome))}
 function analysisLabel(d){return choices[normalize(d.analysisOutcome)]}
+function outcomeLabel(d){
+  switch(normalize(d.analysisOutcome)){
+    case 'advised':
+      return d.shock===true?'Analyzed · Shock delivered':d.shock===false?'Analyzed · Shock advised, not delivered':'Analyzed · Shock advised, delivery not documented';
+    case 'notAdvised':
+      return d.shock===true?'Analyzed · Shock advice and delivery entries conflict':'Analyzed · No shock advised';
+    case 'analyzedUnknown':
+      return d.shock===true?'Analyzed · Shock delivered, advice not documented':'Analyzed · Shock advice not documented';
+    case 'notAnalyzed':
+      return d.shock===true?'Shock delivered · Analysis entry conflicts':'Not analyzed';
+    default:
+      return d.shock===true?'Shock delivered · Analysis outcome not documented':d.shock===false?'No shock delivered · Analysis outcome not documented':'Analysis outcome not documented';
+  }
+}
 function padsLabel(d){
   if(d.padsUse==='yes'||d.adultPadsUsed||d.pediatricPadsUsed||d.padsUsed||d.pads)return 'Pads used';
   if(d.padsUse==='no')return 'Pads not used';
@@ -31,8 +45,7 @@ function restrictedUrl(raw){
   }catch(_){return null}
 }
 function reportNote(d){
-  const outcome=normalize(d.analysisOutcome);
-  return [outcome!=='unknown'?analysisLabel(d):'',d.padsUse==='no'?padsLabel(d):d.padsUse==='yes'&&!d.adultPadsUsed&&!d.pediatricPadsUsed?'Pads used (type not recorded)':'',needsExport(d)?status(d):''].filter(Boolean).join(' · ');
+  return [outcomeLabel(d),d.padsUse==='no'?padsLabel(d):d.padsUse==='yes'&&!d.adultPadsUsed&&!d.pediatricPadsUsed?'Pads used (type not recorded)':'',needsExport(d)?status(d):''].filter(Boolean).join(' · ');
 }
-window.GFDAEDDeploymentExport={normalize,needsExport,analysisLabel,padsLabel,status,validateOutcome,restrictedUrl,reportNote};
+window.GFDAEDDeploymentExport={normalize,needsExport,analysisLabel,outcomeLabel,padsLabel,status,validateOutcome,restrictedUrl,reportNote};
 })();
