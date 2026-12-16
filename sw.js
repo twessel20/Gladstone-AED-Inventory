@@ -1,4 +1,4 @@
-const VERSION='gfd-aed-pwa-v274-zoll-quarterly';
+const VERSION='gfd-aed-pwa-v275-inspection-local-date';
 const CORE_CACHE=VERSION+'-core';
 const RUNTIME_CACHE=VERSION+'-runtime';
 const CORE=['./','./index.html','./lifecycle.html','./version-history.json','./manifest.webmanifest','./Gladstone%20Fire_EMS%20Embroidered%20Patch.png','./pdf-engine-v2.js','./report-builder.js?v=274','./lifetime-report.js?v=274','./deployment-export.js?v=271','./lifecycle-closure.js?v=266','./report-pdf.css','./scanner-tuning.js?v=3'];
