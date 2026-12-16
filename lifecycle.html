@@ -310,6 +310,8 @@ async function addLifecyclePhotos(files){
 function selectLifecycleAedByValue(value){
   const raw=String(value||'').trim();if(!raw)return false;
   let id=raw,serial=raw;
+  const gs1=raw.match(/\(21\)\s*([A-Za-z0-9._-]+)/i)||raw.replace(/^\](?:C0|C1)/i,'').replace(/[\x1d\s]/g,'').match(/^01\d{14}21([A-Z0-9._-]+)$/i);
+  if(gs1)serial=gs1[1];
   try{const u=new URL(raw,location.href);id=u.searchParams.get('aed')||id}catch(e){}
   const found=db.aeds.find(a=>a.id===id)||db.aeds.find(a=>String(a.serial||'').trim().toLowerCase()===serial.toLowerCase());
   if(!found)return false;
@@ -562,4 +564,4 @@ eventForm.onsubmit=async e=>{
   db.audit.unshift({time:new Date().toISOString(),type:'AED Lifecycle - '+type,id:a.id,detail:auditDetail,who:documenter});
   eventDlg.close();await save()
 };
-load();render();applyRequestedLifecycleAed();pull();</script></body></html>
+load();render();applyRequestedLifecycleAed();pull();</script><script src="scanner-tuning.js?v=3"></script></body></html>
